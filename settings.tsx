@@ -99,7 +99,7 @@ export function FileLinkSettings() {
         <div><strong>{exampleAction ? actionLabels[exampleAction as keyof typeof actionLabels] : m.invalid}</strong><small>{exampleRule ? `${m.ruleUsed}: ${exampleRule.extensions.join(", ")}` : m.defaultUsed}</small></div>
       </div></div></section>
     </fieldset>
-    {!parsed.success && dirty && <div className="error" role="alert">{m.invalid}: {parsed.error.issues.map(issue => issue.message).join(" · ")}</div>}
+    {!parsed.success && <div className="error" role="alert">{m.invalid}: {parsed.error.issues.map(issue => issue.message).join(" · ")}</div>}
     {saveError && <p className="error" role="alert">{saveError}</p>}
     {dirty && JSON.stringify(base) !== JSON.stringify(config) && <p className="error" role="alert">{m.dirty}</p>}
     <div className="footer"><span role="status">{busy ? m.saving : saved ? m.saved : dirty ? m.unsaved : ""}</span><div className="controls"><Button variant="ghost" disabled={!dirty || busy} onClick={() => { setDraft(toDraft(config)); setBase(config); setSaveError(null); }}>{m.cancel}</Button><Button disabled={!dirty || !parsed.success || busy} onClick={() => void save()}>{m.save}</Button></div></div>

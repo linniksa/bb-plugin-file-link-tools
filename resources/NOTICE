@@ -1,0 +1,11 @@
+File Link Tools includes the following third-party work.
+
+BB UI components (Button and Tooltip)
+Copyright (c) 2026 Michael Yong
+https://github.com/get-bb/bb/tree/desktop-v0.47.1/packages/plugin-registry/r
+MIT license in LICENSE.BB
+
+Adapted file manager integration from reveal-file 0.1.2
+Copyright (c) Sindre Sorhus
+https://github.com/sindresorhus/reveal-file
+MIT license in LICENSE.reveal-file
