@@ -1,14 +1,11 @@
 import { opendir, stat } from "node:fs/promises";
-import { posix, win32 } from "node:path";
+import { isLocalFilePathForPlatform } from "./local-path.ts";
 import revealFile from "./reveal-file.ts";
 import { z } from "zod";
 import { getMessages, type Locale } from "./messages.ts";
 
 export const filePathSchema = z.string().min(1).max(32768)
-  .refine((path) => !/[\x00-\x1f\x7f]/u.test(path)
-    && ((posix.isAbsolute(path) && !path.startsWith("//"))
-      || (/^[a-z]:[\\/]/iu.test(path) && win32.isAbsolute(path))
-      || /^\\\\[^\\/]+\\[^\\/]+/u.test(path)), getMessages("en").absolutePathRequired);
+  .refine(value => isLocalFilePathForPlatform(value), getMessages("en").absolutePathRequired);
 
 export async function inspectFile(path: string, locale: Locale, includeSummary = false) {
   const messages = getMessages(locale);

@@ -42,9 +42,9 @@ export function attachLongPress(
     if (event.type === "click") { held = null; clearTimeout(releaseTimer); }
   }
   const listeners = { pointerdown: down, pointermove: move, pointerup: up, pointercancel: up, scroll: cancel, click: suppress, contextmenu: suppress };
-  for (const [name, handler] of Object.entries(listeners)) root.addEventListener(name, handler, true);
+  for (const [name, handler] of Object.entries(listeners)) root.addEventListener(name, handler, { capture: true });
   return () => {
     cancel(); clearTimeout(releaseTimer); held = null;
-    for (const [name, handler] of Object.entries(listeners)) root.removeEventListener(name, handler, true);
+    for (const [name, handler] of Object.entries(listeners)) root.removeEventListener(name, handler, { capture: true });
   };
 }

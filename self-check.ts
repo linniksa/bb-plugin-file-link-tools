@@ -6,11 +6,12 @@ import { createServer } from "node:http";
 import { openDefaultFile } from "./default-app.ts";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, normalize } from "node:path";
+import { join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fileBasename, parseFileLink, formatSize } from "./links.ts";
 import { filePathSchema, inspectFile, openFolder } from "./files.ts";
-import revealFile, { fileManagerUris } from "./reveal-file.ts";
+import { isLocalFilePathForPlatform } from "./local-path.ts";
+import revealFile, { fileManagerUris, windowsRevealArgs } from "./reveal-file.ts";
 import { previewKind, textExcerpt } from "./preview.ts";
 import { actionFor, actionIcon, commandArguments, configurationSchema, defaultConfiguration, expandCommand, toolIcons } from "./actions.ts";
 import { launchTool } from "./launch-tool.ts";
@@ -64,7 +65,7 @@ await assert.rejects(revealFile("relative.txt"), /Path must be absolute/);
 for (const path of ["/tmp/O'Reilly.txt", '/tmp/a"b\\c #?%.txt', "/tmp/файл 🐈.txt", "/tmp/'], 'file:///other.txt", "/tmp/$(touch nope); `echo nope`.txt"]) {
   const uris = JSON.parse(fileManagerUris(path));
   assert.equal(uris.length, 1);
-  assert.equal(fileURLToPath(uris[0]), normalize(path));
+  assert.equal(fileURLToPath(uris[0], { windows: false }), posix.normalize(path));
 }
 
 assert.equal(parseFileLink("file:///tmp/a%20b.md#L12-L20")?.path, "/tmp/a b.md");
@@ -100,11 +101,24 @@ assert.equal(formatSize(1024 ** 3, "ru"), "1 ГиБ");
 for (const path of ["relative.md", "//server/file", "/tmp/a\0", "/tmp/a\n"]) assert.equal(filePathSchema.safeParse(path).success, false);
 assert.equal(parseFileLink("file:///C:/Users/Sergey/My%20Files/%D1%84%D0%B0%D0%B9%D0%BB.txt#L12")?.path, "C:\\Users\\Sergey\\My Files\\файл.txt");
 assert.equal(parseFileLink("file://server/share/My%20Files/file.txt")?.path, "\\\\server\\share\\My Files\\file.txt");
-for (const path of ["C:\\Users\\Sergey\\file.txt", "D:/My Files/file.txt", "\\\\server\\share\\file.txt"]) {
-  assert.equal(filePathSchema.safeParse(path).success, true);
+for (const path of ["C:\\Users\\Sergey\\file.txt", "D:/My Files/file.txt"]) {
+  assert.equal(isLocalFilePathForPlatform(path, "win32"), true);
+  assert.equal(isLocalFilePathForPlatform(path, "linux"), false);
+  assert.equal(filePathSchema.safeParse(path).success, process.platform === "win32");
   assert.equal(fileBasename(path), "file.txt");
 }
-for (const path of ["C:relative.txt", "\\relative.txt", "C:\\bad\u0000name.txt"]) assert.equal(filePathSchema.safeParse(path).success, false);
+for (const path of ["C:relative.txt", "\\relative.txt", "C:\\bad\u0000name.txt", "C:/bad\x7f",
+  "\\\\server\\share\\file.txt", "\\\\?\\C:\\file", "\\\\.\\C:\\file", "//server/share", "K:/file"]) {
+  assert.equal(isLocalFilePathForPlatform(path, "win32"), false);
+  assert.equal(isLocalFilePathForPlatform(path, "linux"), false);
+  assert.throws(() => windowsRevealArgs(path));
+  await assert.rejects(inspectFile(path, "en"));
+}
+assert.equal(isLocalFilePathForPlatform("/tmp/a", "linux"), true);
+assert.equal(isLocalFilePathForPlatform("/tmp/a", "win32"), false);
+assert.deepEqual(windowsRevealArgs("D:/My Files/файл,1.txt"), ['/select,"D:\\My Files\\файл,1.txt"']);
+assert.throws(() => windowsRevealArgs('D:/a"b'));
+assert.throws(() => windowsRevealArgs("/tmp/a"));
 assert.equal(fileBasename("/tmp/файл.txt"), "файл.txt");
 assert.equal(fileBasename("/tmp/a\\b.txt"), "a\\b.txt");
 assert.equal(fileBasename("/"), "/");
@@ -209,7 +223,7 @@ try {
 const dir = await mkdtemp(join(tmpdir(), "bb-file-link-check-"));
 try {
   await assert.rejects(launchTool("/bb-file-link-tool-does-not-exist {path}", dir));
-  const output = join(dir, "tool result ' \"; $(not-a-command).txt");
+  const output = join(dir, "tool result ' ; $(not-a-command).txt");
   await launchTool(`"${process.execPath}" -e 'require("node:fs").writeFileSync(process.argv[1],"launched")' "{path}"`, output);
   let content: string | undefined;
   for (let i = 0; i < 100 && content === undefined; i++) {
@@ -228,7 +242,7 @@ try {
   await mkdir(join(dir, "nested"));
   await writeFile(join(dir, "nested", "not-counted.txt"), "nested");
   await writeFile(join(dir, ".hidden"), "hidden");
-  await symlink(file, join(dir, "link"));
+  await symlink(join(dir, "nested"), join(dir, "link"), "junction");
   assert.deepEqual((await inspectFile(dir, "en", true))?.entries, { files: 2, directories: 1, other: 1 });
   assert.equal((await inspectFile(file, "en", true))?.entries, null);
   for (const locale of locales) {
