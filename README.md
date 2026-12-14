@@ -58,11 +58,12 @@ bb file-link-tools --help
 
 ## Good to know
 
-- Cards and click overrides require a confirmed existing file or folder. Other links retain BB’s handling.
+- Cards and click overrides require a confirmed existing file or folder. Excel cell links and unknown fragments retain BB’s handling. Explicit editor targets retain their native click action.
+- When BB disables external file opening, previews and copying remain available. Custom tools require a trusted executable and a path argument.
 - Inline previews are for small images and text. Video has no inline player; open it with the default application or BB’s viewer.
 - File operations require a local thread on BB’s primary host. macOS has been exercised; native Windows and Linux GUI behavior remains unverified. WSL is not supported.
-- English, Simplified Chinese, Korean, Japanese, Spanish and Russian are selected automatically from the browser locale.
+- English, Simplified Chinese, Korean, Japanese, Spanish and Russian are selected automatically from the document language, then the browser locale.
 
 The animations show the actual plugin in BB, with English UI and example links. The custom-tool example is an unsaved settings draft.
 
-[Development, preview limits and platform details](docs/reference.md) · [Agent instructions](skills/file-link-tools/SKILL.md)
+[Development, preview limits and platform details](skills/file-link-tools/references/reference.md) · [Agent instructions](skills/file-link-tools/SKILL.md)

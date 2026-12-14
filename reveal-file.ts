@@ -1,4 +1,4 @@
-// Adapted from reveal-file 0.1.2 by Sindre Sorhus; see LICENSE.reveal-file.
+// Adapted from reveal-file 0.1.2 by Sindre Sorhus; see resources/LICENSE.reveal-file.
 import process from "node:process";
 import { isLocalFilePathForPlatform } from "./local-path.ts";
 import { promisify } from "node:util";
