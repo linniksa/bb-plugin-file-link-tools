@@ -26,6 +26,7 @@ const english = {
   absolutePathRequired: "An absolute local file path is required",
   regularFilesOnly: "Only regular files and folders are supported.",
     filesOnly: "This action is available only for files.",
+  externalOpeningDisabled: "External file opening is disabled.",
   localThreadRequired: "File size and folder revealing are available only in local threads.",
   fileNotFound: "File not found.",
   permissionDenied: "Access to the file was denied.",
@@ -59,6 +60,7 @@ const catalogs: Record<Locale, Messages> = {
     absolutePathRequired: "Нужен абсолютный путь к локальному файлу",
     regularFilesOnly: "Поддерживаются только обычные файлы и папки.",
     filesOnly: "Это действие доступно только для файлов.",
+    externalOpeningDisabled: "Открытие файлов во внешних приложениях отключено.",
     localThreadRequired: "Размер файла и открытие папки доступны только в локальных тредах.",
     fileNotFound: "Файл не найден.",
     permissionDenied: "Нет доступа к файлу.",
@@ -88,6 +90,7 @@ const catalogs: Record<Locale, Messages> = {
     absolutePathRequired: "需要本地文件的绝对路径",
     regularFilesOnly: "仅支持普通文件和文件夹。",
     filesOnly: "此操作仅适用于文件。",
+    externalOpeningDisabled: "已禁用在外部应用中打开文件。",
     localThreadRequired: "文件大小和在文件夹中显示功能仅适用于本地会话。",
     fileNotFound: "找不到文件。",
     permissionDenied: "无权访问此文件。",
@@ -117,6 +120,7 @@ const catalogs: Record<Locale, Messages> = {
     absolutePathRequired: "로컬 파일의 절대 경로가 필요합니다",
     regularFilesOnly: "일반 파일과 폴더만 지원합니다.",
     filesOnly: "이 작업은 파일에만 사용할 수 있습니다.",
+    externalOpeningDisabled: "외부 앱에서 파일 열기가 비활성화되었습니다.",
     localThreadRequired: "파일 크기 확인과 폴더에서 보기 기능은 로컬 스레드에서만 사용할 수 있습니다.",
     fileNotFound: "파일을 찾을 수 없습니다.",
     permissionDenied: "파일에 접근할 권한이 없습니다.",
@@ -146,6 +150,7 @@ const catalogs: Record<Locale, Messages> = {
     absolutePathRequired: "ローカルファイルの絶対パスが必要です",
     regularFilesOnly: "通常のファイルとフォルダのみ対応しています。",
     filesOnly: "この操作はファイルにのみ対応しています。",
+    externalOpeningDisabled: "外部アプリでファイルを開く機能は無効です。",
     localThreadRequired: "ファイルサイズの取得とフォルダ内への表示は、ローカルスレッドでのみ利用できます。",
     fileNotFound: "ファイルが見つかりません。",
     permissionDenied: "ファイルへのアクセスが拒否されました。",
@@ -175,6 +180,7 @@ const catalogs: Record<Locale, Messages> = {
     absolutePathRequired: "Se requiere una ruta absoluta a un archivo local",
     regularFilesOnly: "Solo se admiten archivos normales y carpetas.",
     filesOnly: "Esta acción solo está disponible para archivos.",
+    externalOpeningDisabled: "La apertura de archivos en aplicaciones externas está desactivada.",
     localThreadRequired: "El tamaño del archivo y la opción de mostrarlo en la carpeta solo están disponibles en hilos locales.",
     fileNotFound: "Archivo no encontrado.",
     permissionDenied: "Se denegó el acceso al archivo.",
@@ -189,6 +195,6 @@ export function resolveLocale(language: string): Locale {
   return locales.find(locale => locale === primary) ?? "en";
 }
 
-export function getMessages(locale: Locale): Messages {
-  return catalogs[locale];
+export function getMessages(locale: Locale, overrides?: Partial<Messages>): Messages {
+  return overrides ? { ...catalogs[locale], ...overrides } : catalogs[locale];
 }

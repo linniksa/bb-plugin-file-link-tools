@@ -16,7 +16,7 @@ const catalogs = {
     "name": "Name",
     "icon": "Icon",
     "command": "Command",
-    "commandHint": "Placeholders: {path}, {line}, {column}. Quote arguments containing spaces. Commands run without a shell; .cmd/.bat files need an explicit interpreter on Windows.",
+    "commandHint": "Use a trusted executable with {path} or {path}:{line}:{column}. Quote arguments with spaces. Shells and batch files are blocked.",
     "addTool": "Add tool",
     "removeRule": "Remove rule",
     "removeTool": "Remove tool",
@@ -56,7 +56,7 @@ const catalogs = {
     "name": "Название",
     "icon": "Иконка",
     "command": "Команда",
-    "commandHint": "Подстановки: {path}, {line}, {column}. Аргументы с пробелами заключайте в кавычки. Запуск без shell; .cmd/.bat в Windows требуют явного интерпретатора.",
+    "commandHint": "Укажите доверенную программу и {path} или {path}:{line}:{column}. Аргументы с пробелами заключайте в кавычки. Оболочки и пакетные файлы запрещены.",
     "addTool": "Добавить инструмент",
     "removeRule": "Удалить правило",
     "removeTool": "Удалить инструмент",
@@ -96,7 +96,7 @@ const catalogs = {
     "name": "名称",
     "icon": "图标",
     "command": "命令",
-    "commandHint": "占位符：{path}、{line}、{column}。含空格的参数须加引号。不通过 shell 执行；Windows .cmd/.bat 需要显式解释器。",
+    "commandHint": "使用受信任的程序并传入 {path} 或 {path}:{line}:{column}。含空格的参数须加引号。禁止使用 Shell 和批处理文件。",
     "addTool": "添加工具",
     "removeRule": "删除规则",
     "removeTool": "删除工具",
@@ -136,7 +136,7 @@ const catalogs = {
     "name": "이름",
     "icon": "아이콘",
     "command": "명령",
-    "commandHint": "변수: {path}, {line}, {column}. 공백이 있는 인수는 따옴표로 감싸세요. 셸 없이 실행합니다. Windows .cmd/.bat는 명시적 인터프리터가 필요합니다.",
+    "commandHint": "신뢰할 수 있는 프로그램에 {path} 또는 {path}:{line}:{column}을 전달하세요. 공백이 있는 인수는 따옴표로 감싸세요. 셸과 배치 파일은 사용할 수 없습니다.",
     "addTool": "도구 추가",
     "removeRule": "규칙 삭제",
     "removeTool": "도구 삭제",
@@ -176,7 +176,7 @@ const catalogs = {
     "name": "名前",
     "icon": "アイコン",
     "command": "コマンド",
-    "commandHint": "変数: {path}、{line}、{column}。空白を含む引数は引用符で囲みます。シェルを使わず実行します。Windows の .cmd/.bat には明示的なインタープリターが必要です。",
+    "commandHint": "信頼できるプログラムに {path} または {path}:{line}:{column} を渡します。空白を含む引数は引用符で囲みます。シェルやバッチファイルは使用できません。",
     "addTool": "ツールを追加",
     "removeRule": "ルールを削除",
     "removeTool": "ツールを削除",
@@ -216,7 +216,7 @@ const catalogs = {
     "name": "Nombre",
     "icon": "Icono",
     "command": "Comando",
-    "commandHint": "Variables: {path}, {line}, {column}. Pon entre comillas los argumentos con espacios. Se ejecuta sin shell; los archivos .cmd/.bat de Windows requieren un intérprete explícito.",
+    "commandHint": "Usa un ejecutable de confianza con {path} o {path}:{line}:{column}. Pon entre comillas los argumentos con espacios. No se permiten intérpretes de comandos ni archivos por lotes.",
     "addTool": "Añadir herramienta",
     "removeRule": "Eliminar regla",
     "removeTool": "Eliminar herramienta",
@@ -242,4 +242,6 @@ const catalogs = {
     "unsaved": "Cambios sin guardar"
   }
 };
-export function settingsMessages(locale: Locale) { return catalogs[locale]; }
+export function settingsMessages(locale: Locale, overrides?: Partial<typeof catalogs.en>) {
+  return overrides ? { ...catalogs[locale], ...overrides } : catalogs[locale];
+}

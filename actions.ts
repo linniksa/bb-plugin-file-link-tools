@@ -35,15 +35,42 @@ export function commandArguments(command: string): string[] {
   return args;
 }
 
+const placeholder = /\{(?:path|line|column)\}/u;
+const pathArgument = /^(?:--[a-zA-Z0-9][\w-]*=)?\{path\}(?::\{line\}(?::\{column\})?)?$/u;
+const scriptHosts = new Set([
+  "cmd", "sh", "bash", "zsh", "fish", "dash", "ash", "ksh", "csh", "tcsh",
+  "powershell", "pwsh", "wscript", "cscript", "mshta",
+]);
+const codeFlags = new Set(["-c", "-e", "-p", "--eval", "--print", "-eval", "-command", "-encodedcommand", "-enc", "/c", "/k"]);
+
+export function validateToolCommand(command: string): string[] {
+  if (/[\x00-\x1f\x7f]/u.test(command)) throw new Error("Use a single-line command");
+  const args = commandArguments(command);
+  const executable = args[0].split(/[\\/]/u).at(-1)!.toLowerCase().replace(/[. ]+$/u, "");
+  if (!executable || placeholder.test(args[0])) throw new Error("Use a fixed executable");
+  if (scriptHosts.has(executable.replace(/\.(?:exe|com)$/u, "")) || /\.(?:cmd|bat)$/u.test(executable)) {
+    throw new Error("Shells, script hosts and batch files are not supported");
+  }
+  let hasPath = false;
+  for (let i = 1; i < args.length; i++) {
+    const arg = args[i];
+    if (!placeholder.test(arg)) continue;
+    if ((i > 1 && codeFlags.has(args[i - 1].toLowerCase())) || codeFlags.has(arg.split("=", 1)[0].toLowerCase())) {
+      throw new Error("Do not pass placeholders to code execution flags");
+    }
+    if (pathArgument.test(arg)) hasPath = true;
+    else if (arg !== "{line}" && arg !== "{column}") throw new Error("Invalid placeholder position");
+  }
+  if (!hasPath) throw new Error("Include {path} in the arguments");
+  return args;
+}
+
 const toolSchema = z.object({
   id: z.string().uuid(), name: z.string().trim().min(1).max(80), icon: z.enum(toolIcons),
-  command: z.string().trim().min(1).max(4096).refine(value => !/[\x00-\x1f\x7f]/u.test(value), "Use a single-line command")
-    .superRefine((value, ctx) => {
-      try { commandArguments(value); } catch (error) { ctx.addIssue({ code: "custom", message: (error as Error).message }); }
-      if (!value.includes("{path}")) ctx.addIssue({ code: "custom", message: "Include {path} in the command" });
-    }),
+  command: z.string().max(4096).refine(value => !/[\x00-\x1f\x7f]/u.test(value), "Use a single-line command").trim().min(1),
 });
-export const configurationSchema = z.object({
+// Older commands must remain editable even when launch policy rejects them.
+export const storedConfigurationSchema = z.object({
   defaultAction: z.string(),
   rules: z.array(z.object({ extensions: z.array(z.string().regex(/^\.[a-z0-9]+$/u, "Use lowercase extensions such as .png")).min(1).max(50), action: z.string() })).max(50),
   tools: z.array(toolSchema).max(50),
@@ -61,6 +88,12 @@ export const configurationSchema = z.object({
       if (seen.has(ext)) ctx.addIssue({ code: "custom", path: ["rules", index, "extensions"], message: `Duplicate extension: ${ext}` });
       seen.add(ext);
     });
+  });
+});
+export const configurationSchema = storedConfigurationSchema.superRefine((config, ctx) => {
+  config.tools.forEach(({ command }, index) => {
+    try { validateToolCommand(command); }
+    catch (error) { ctx.addIssue({ code: "custom", path: ["tools", index, "command"], message: (error as Error).message }); }
   });
 });
 export type Configuration = z.infer<typeof configurationSchema>;
@@ -81,6 +114,10 @@ export function actionFor(config: Configuration, path: string, directory = false
   const extension = name.slice(name.lastIndexOf("."));
   return config.rules.find(rule => rule.extensions.includes(extension))?.action ?? config.defaultAction;
 }
+export function actionAvailable(action: Action, externalFileOpening: boolean): boolean {
+  return action === "preview" || externalFileOpening;
+}
+
 export function actionIcon(config: Configuration, action: Action): ToolIcon {
   if (action === "folder") return "FolderOpen";
   if (action === "preview") return "Eye";
@@ -92,5 +129,5 @@ export function actionIcon(config: Configuration, action: Action): ToolIcon {
 
 export function expandCommand(command: string, path: string, line = 1, column = 1) {
   const values = { path, line: String(line), column: String(column) };
-  return commandArguments(command).map(arg => arg.replace(/\{(path|line|column)\}/gu, (_, key: keyof typeof values) => values[key]));
+  return validateToolCommand(command).map(arg => arg.replace(/\{(path|line|column)\}/gu, (_, key: keyof typeof values) => values[key]));
 }

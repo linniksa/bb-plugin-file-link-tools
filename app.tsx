@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { definePluginApp, experimental_copyToClipboard, experimental_Icon as Icon, useBbNavigate, useRpc, useSettings, type PluginThreadHeaderActionProps } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
 import type { rpcContract } from "./server";
-import { fileBasename, parseFileLink, formatSize, type ParsedFileLink } from "./links";
+import { fileBasename, hasExplicitEditor, parseFileAnchor, formatSize, type ParsedFileLink } from "./links";
 import { getMessages, type Messages } from "./messages";
 import { Button, type ButtonProps } from "./components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./components/ui/tooltip";
@@ -11,7 +11,7 @@ import { usePortalScopeProps } from "./lib/portal-scope";
 import { FilePreview } from "./file-preview";
 import { LinkActionIcon } from "./link-action-icon";
 import { useFileLinks } from "./use-file-links";
-import { actionFor, actionIcon, builtInActions, type Action } from "./actions";
+import { actionAvailable, actionFor, actionIcon, builtInActions, type Action } from "./actions";
 import { FileLinkSettings } from "./settings";
 import { useConfiguration } from "./use-configuration";
 import { useLocale } from "./use-locale";
@@ -40,6 +40,8 @@ function FileLinkOverlay({ threadId: ownerThreadId }: PluginThreadHeaderActionPr
   const { config, error: configError } = useConfiguration();
   const rpc = useRpc<typeof rpcContract>();
   const navigate = useBbNavigate();
+  const externalFileOpening = !("experimental_externalFileOpeningAvailable" in navigate)
+    || navigate.experimental_externalFileOpeningAvailable !== false;
   const { values } = useSettings();
   const replaceDefaultClick = values?.replaceDefaultClick === true;
   const id = useId();
@@ -53,6 +55,12 @@ function FileLinkOverlay({ threadId: ownerThreadId }: PluginThreadHeaderActionPr
   const [info, setInfo] = useState<Info | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  function clickAction(anchor: HTMLAnchorElement, path: string, directory: boolean): Action | null {
+    if (!config || hasExplicitEditor(anchor)) return null;
+    const action = replaceDefaultClick ? actionFor(config, path, directory) : directory ? "folder" : "preview";
+    return actionAvailable(action, externalFileOpening) ? action : null;
+  }
 
   async function run(action: Action, target: ActiveLink, hostId: string) {
     setBusy(true);
@@ -92,7 +100,7 @@ function FileLinkOverlay({ threadId: ownerThreadId }: PluginThreadHeaderActionPr
       const anchor = node.closest<HTMLAnchorElement>("a[href]");
       if (!anchor || anchor.closest("[data-file-link-tools]")) return null;
       // shortcut: BB exposes no link-decoration slot; revisit when a public slot is available.
-      const link = parseFileLink(anchor.getAttribute("href"));
+      const link = parseFileAnchor(anchor);
       const threadId = anchor.closest("[data-timeline-row-id]")?.getAttribute("data-timeline-row-id")?.split(":")[0];
       return link && threadId === ownerThreadId ? { anchor, ...link, threadId } : null;
     }
@@ -155,8 +163,10 @@ function FileLinkOverlay({ threadId: ownerThreadId }: PluginThreadHeaderActionPr
       if (!target) return;
       const confirmed = verified.current.get(target.anchor);
       if (!confirmed || confirmed.path !== target.path) return;
+      const action = clickAction(target.anchor, target.path, confirmed.directory);
+      if (!action) return;
       event.preventDefault(); event.stopImmediatePropagation();
-      void run(actionFor(config, target.path, confirmed.directory), target, confirmed.hostId);
+      void run(action, target, confirmed.hostId);
     }
     function key(event: KeyboardEvent) {
       touchInteraction = false;
@@ -208,7 +218,7 @@ function FileLinkOverlay({ threadId: ownerThreadId }: PluginThreadHeaderActionPr
       window.removeEventListener("resize", hide);
       window.removeEventListener("scroll", scroll, true);
     };
-  }, [rpc, replaceDefaultClick, locale, ownerThreadId, config, navigate]);
+  }, [rpc, replaceDefaultClick, externalFileOpening, locale, ownerThreadId, config, navigate]);
 
   useEffect(() => {
     if (!active) return;
@@ -222,14 +232,15 @@ function FileLinkOverlay({ threadId: ownerThreadId }: PluginThreadHeaderActionPr
 
   const icons = config ? anchors.map((anchor, index) => {
     const link = verified.current.get(anchor);
-    return link ? <LinkActionIcon key={index} anchor={anchor} action={actionIcon(config, replaceDefaultClick ? actionFor(config, link.path, link.directory) : link.directory ? "folder" : "preview")} /> : null;
+    const action = link && clickAction(anchor, link.path, link.directory);
+    return action ? <LinkActionIcon key={index} anchor={anchor} action={actionIcon(config, action)} /> : null;
   }) : null;
   if (!active) return <>{icons}</>;
   const name = fileBasename(active.path);
   const rect = active.anchor.getBoundingClientRect();
   const below = rect.bottom + 8;
   const placeBelow = below + 150 <= window.innerHeight;
-  const defaultAction = config && info ? actionFor(config, active.path, info.directory) : null;
+  const defaultAction = info ? clickAction(active.anchor, active.path, info.directory) : null;
   const availableActions: Action[] = info?.directory ? ["folder"] : [...builtInActions];
   const actionLabel = (action: Action) => action === "folder" ? messages.openFolder : action === "preview" ? messages.openPreview : action === "external" ? messages.openDefault : config?.tools.find(tool => tool.id === action)?.name ?? action;
   return <>
@@ -263,7 +274,7 @@ function FileLinkOverlay({ threadId: ownerThreadId }: PluginThreadHeaderActionPr
       {error && <p className="mt-1 text-xs text-destructive" role="alert">{error}</p>}
       {info && !info.directory && <FilePreview key={active.path} path={active.path} size={info.size!} hostId={info.hostId} locale={locale} />}
       <div className="mt-2 flex items-center gap-1">
-        {config && availableActions.filter(action => action !== (replaceDefaultClick ? defaultAction : info?.directory ? "folder" : "preview")).map(action => <ActionButton key={action} lang={locale} label={actionLabel(action)} disabled={!info || !!error || busy}
+        {config && availableActions.filter(action => action !== defaultAction && actionAvailable(action, externalFileOpening)).map(action => <ActionButton key={action} lang={locale} label={actionLabel(action)} disabled={!info || !!error || busy}
           onClick={() => { if (info) void run(action, active, info.hostId); }}>
           <Icon name={actionIcon(config, action)} className="size-4" />
         </ActionButton>)}

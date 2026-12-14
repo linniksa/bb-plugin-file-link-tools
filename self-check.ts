@@ -8,12 +8,13 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
-import { fileBasename, parseFileLink, formatSize } from "./links.ts";
+import { fileBasename, hasExplicitEditor, parseFileAnchor, parseFileLink, formatSize } from "./links.ts";
 import { filePathSchema, inspectFile, openFolder } from "./files.ts";
 import { isLocalFilePathForPlatform } from "./local-path.ts";
+import plugin from "./server.ts";
 import revealFile, { fileManagerUris, windowsRevealArgs } from "./reveal-file.ts";
 import { previewKind, textExcerpt } from "./preview.ts";
-import { actionFor, actionIcon, commandArguments, configurationSchema, defaultConfiguration, expandCommand, toolIcons } from "./actions.ts";
+import { actionAvailable, validateToolCommand, storedConfigurationSchema, actionFor, actionIcon, commandArguments, configurationSchema, defaultConfiguration, expandCommand, toolIcons } from "./actions.ts";
 import { launchTool } from "./launch-tool.ts";
 import { settingsMessages } from "./settings-messages.ts";
 import { getMessages, locales, resolveLocale } from "./messages.ts";
@@ -100,7 +101,36 @@ assert.equal(formatSize(1024, "ru"), "1 КиБ");
 assert.equal(formatSize(1024 ** 3, "ru"), "1 ГиБ");
 for (const path of ["relative.md", "//server/file", "/tmp/a\0", "/tmp/a\n"]) assert.equal(filePathSchema.safeParse(path).success, false);
 assert.equal(parseFileLink("file:///C:/Users/Sergey/My%20Files/%D1%84%D0%B0%D0%B9%D0%BB.txt#L12")?.path, "C:\\Users\\Sergey\\My Files\\файл.txt");
-assert.equal(parseFileLink("file://server/share/My%20Files/file.txt")?.path, "\\\\server\\share\\My Files\\file.txt");
+for (const href of [
+  "file://server/share/My%20Files/file.txt", "file:////server/share", "file:///tmp/file.md#section",
+  "file:///tmp/book.xlsx#L12", "file:///tmp/book.XLSM#L12", "file:///tmp/book.xlsx#Sheet!Cell",
+  "file:///tmp/book%2Exlsx#L12", "file:///tmp/book.xlsm#Sheet1!A1",
+]) assert.equal(parseFileLink(href), null);
+assert.equal(parseFileLink("file:///tmp/book.xlsx")?.path, "/tmp/book.xlsx");
+{
+  const attrs = new Map([["href", "file:///tmp/a.ts#L3"], ["data-local-file-column", "7"]]);
+  let externalIcon = false;
+  const anchor = {
+    title: "", hasAttribute: (key: string) => attrs.has(key),
+    getAttribute: (key: string) => attrs.get(key) ?? null,
+    querySelector: () => externalIcon ? {} : null,
+  } as unknown as HTMLAnchorElement;
+  assert.deepEqual(parseFileAnchor(anchor)?.location, { kind: "line", line: 3, column: 7 });
+  attrs.set("href", "file:///tmp/a.ts#L3C5");
+  assert.deepEqual(parseFileAnchor(anchor)?.location, { kind: "line", line: 3, column: 5 });
+  attrs.set("href", "file:///tmp/a.ts:3");
+  for (const column of ["0", "1.5", "-1", "1e2", "9007199254740992"]) {
+    attrs.set("data-local-file-column", column);
+    assert.deepEqual(parseFileAnchor(anchor)?.location, { kind: "line", line: 3, column: null });
+  }
+  assert.equal(hasExplicitEditor(anchor), false);
+  anchor.title = "Open in Editor";
+  assert.equal(hasExplicitEditor(anchor), true);
+  externalIcon = true;
+  assert.equal(hasExplicitEditor(anchor), false);
+  attrs.set("data-local-file-open-target", "editor");
+  assert.equal(hasExplicitEditor(anchor), true);
+}
 for (const path of ["C:\\Users\\Sergey\\file.txt", "D:/My Files/file.txt"]) {
   assert.equal(isLocalFilePathForPlatform(path, "win32"), true);
   assert.equal(isLocalFilePathForPlatform(path, "linux"), false);
@@ -145,6 +175,36 @@ assert.equal(previewKind("file.constructor", 10)?.kind, "text");
 assert.equal(textExcerpt("a\n".repeat(20)).split("\n").length, 8);
 assert.equal(textExcerpt("x".repeat(3000)).length, 2000);
 const toolId = "b4bc94a0-9383-4e65-8e7b-ea50c165c1f2";
+assert.equal(getMessages("ru", { folder: "Каталог" }).folder, "Каталог");
+assert.equal(getMessages("ru").folder, "Папка");
+assert.equal(settingsMessages("en", { title: "Tools" }).title, "Tools");
+for (const action of ["external", "folder", toolId, "preview"]) {
+  assert.equal(actionAvailable(action, true), true);
+  assert.equal(actionAvailable(action, false), action === "preview");
+}
+{
+  type Handler = (input: Record<string, unknown>) => Promise<unknown>;
+  let handlers!: Record<string, Handler>;
+  const featureFlags: { externalFileOpening?: boolean } = { externalFileOpening: false };
+  plugin({
+    settings: { define() {} }, cli: { register() {} },
+    rpc: { register(_contract: unknown, registered: typeof handlers) { handlers = registered; } },
+    sdk: {
+      threads: { get: async () => ({ environment: { hostId: "local" } }) },
+      system: { config: async () => ({ primaryHostId: "local", featureFlags }) },
+    },
+  } as unknown as Parameters<typeof plugin>[0]);
+  const input = { path: join(tmpdir(), "bb-missing-" + crypto.randomUUID()), threadId: "thread", locale: "ru", toolId };
+  assert.equal(await handlers.inspect(input), null);
+  for (const name of ["openDefault", "runTool", "openFolder"]) {
+    featureFlags.externalFileOpening = false;
+    await assert.rejects(handlers[name](input), { message: getMessages("ru").externalOpeningDisabled });
+    for (const value of [true, undefined]) {
+      featureFlags.externalFileOpening = value;
+      await assert.rejects(handlers[name](input), { message: getMessages("ru").fileNotFound });
+    }
+  }
+}
 const config = configurationSchema.parse({ defaultAction: "folder", rules: [{ extensions: [".png"], action: "preview" }, { extensions: [".ts"], action: toolId }], tools: [{ id: toolId, name: "Editor", icon: "Code", command: 'code --goto "{path}:{line}:{column}"' }] });
 assert.equal(actionFor(config, "/tmp/image.PNG"), "preview");
 assert.equal(actionFor(config, "C:\\demo\\code.ts"), toolId);
@@ -187,6 +247,23 @@ assert.throws(() => commandArguments('"" arg'));
 const tricky = "/tmp/space ' \"; $(touch nope) `echo nope` {line}.ts";
 assert.deepEqual(expandCommand('code --goto "{path}:{line}:{column}"', tricky, 12, 3), ["code", "--goto", `${tricky}:12:3`]);
 assert.deepEqual(expandCommand('editor "{path}" {line} {column}', "file"), ["editor", "file", "1", "1"]);
+assert.deepEqual(expandCommand("editor --goto={path}:{line} {column}", tricky, 10, 4), ["editor", "--goto=" + tricky + ":10", "4"]);
+for (const command of [
+  "{path}", "{line} {path}", "/bin/{column} {path}", "editor --line={line} {path}",
+  "editor {path}x", "editor prefix{path}", "editor {path}:{column}", "editor {path} x{line}",
+  "node --eval={path}", "node --print={path}", "node -e {path}", "node -p {line} {path}",
+  "editor -c {path}", "editor -Command {path}", "editor /K {path}", "C:\\Windows\\System32\\CMD.EXE /c {path}",
+  "/bin/sh -c {path}", "pwsh.exe {path}", "script.BAT {path}", "run.cmd {path}", "mshta {path}",
+  "editor --open", "editor {path}\n", "editor --open={path}:{line}:{column}x",
+]) {
+  assert.throws(() => validateToolCommand(command), command);
+  assert.throws(() => expandCommand(command, tricky), command);
+  const saved = { ...config, tools: [{ ...config.tools[0], command }] };
+  assert.equal(configurationSchema.safeParse(saved).success, false, command);
+}
+const legacy = { ...config, tools: [{ ...config.tools[0], command: "cmd /c {path}" }] };
+assert.deepEqual(storedConfigurationSchema.parse(legacy), legacy);
+await assert.rejects(launchTool(legacy.tools[0].command, tricky), /Shells/);
 for (const invalid of [
   { ...config, defaultAction: "unknown" },
   { ...config, tools: [] },

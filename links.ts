@@ -8,8 +8,9 @@ export function parseFileLink(href: string | null): ParsedFileLink | null {
   try {
     if (!href.startsWith("file://")) return null;
     const url = new URL(href);
-    if (url.search) return null;
+    if (url.hostname || url.search) return null;
     const hash = url.hash.match(/^#L(\d+)(?:C(\d+))?(?:-L?(\d+)(?:C\d+)?)?$/u);
+    if (url.hash && !hash) return null;
     const suffix = url.hash ? null : url.pathname.match(/:(\d+)(?::(\d+)|-(\d+))?$/u);
     const position = hash ?? suffix;
     let location: ExperimentalFileLocation | null = null;
@@ -23,12 +24,28 @@ export function parseFileLink(href: string | null): ParsedFileLink | null {
     }
     const decoded = decodeURIComponent(suffix ? url.pathname.slice(0, suffix.index) : url.pathname);
     if (!decoded.startsWith("/") || decoded.startsWith("//") || /[\x00-\x1f\x7f]/u.test(decoded)) return null;
-    const path = url.hostname ? `\\\\${url.hostname}${decoded.replaceAll("/", "\\")}`
-      : /^\/[a-z]:\//iu.test(decoded) ? decoded.slice(1).replaceAll("/", "\\") : decoded;
+    if (url.hash && /\.(?:xlsx|xlsm)$/iu.test(decoded)) return null;
+    const path = /^\/[a-z]:\//iu.test(decoded) ? decoded.slice(1).replaceAll("/", "\\") : decoded;
     return { path, location };
   } catch {
     return null;
   }
+}
+
+export function hasExplicitEditor(anchor: HTMLAnchorElement): boolean {
+  return anchor.hasAttribute("data-local-file-open-target")
+    || (/^Open in \S/u.test(anchor.title) && !anchor.querySelector('[data-icon="ExternalLink"]:not([data-file-link-tools-action] *)'));
+}
+
+export function parseFileAnchor(anchor: HTMLAnchorElement): ParsedFileLink | null {
+  const link = parseFileLink(anchor.getAttribute("href"));
+  if (link?.location?.kind === "line" && link.location.column === null) {
+    const column = anchor.getAttribute("data-local-file-column");
+    if (column && /^\d+$/u.test(column) && Number.isSafeInteger(Number(column)) && Number(column) > 0) {
+      link.location.column = Number(column);
+    }
+  }
+  return link;
 }
 
 export function fileBasename(path: string): string {
